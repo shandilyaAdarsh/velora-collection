@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import crypto from "crypto";
 import type {
@@ -12,8 +13,14 @@ import type {
 import { createSeedDatabase } from "./seed-data";
 import { calculateNights, generateReferenceCode, getDateRange } from "./utils";
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DB_FILE = path.join(DATA_DIR, "velora-db.json");
+const LOCAL_DATA_DIR = path.join(process.cwd(), ".data");
+const TMP_DATA_DIR = path.join(os.tmpdir(), "velora-collection-data");
+const DB_FILENAME = "velora-db.json";
+
+const globalForDb = globalThis as typeof globalThis & {
+  __veloraDbCache?: VeloraDatabase;
+  __veloraDataDir?: string;
+};
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
@@ -22,41 +29,74 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
-function ensureDbFile(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+function isReadonlyDeployEnv(): boolean {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.NOW_REGION
+  );
+}
+
+function resolveDataDir(): string {
+  if (globalForDb.__veloraDataDir) {
+    return globalForDb.__veloraDataDir;
   }
-  if (!fs.existsSync(DB_FILE)) {
-    const seed = createSeedDatabase();
-    fs.writeFileSync(DB_FILE, JSON.stringify(seed, null, 2), "utf8");
+  const dir = process.env.VELORA_DATA_DIR
+    ? path.resolve(process.env.VELORA_DATA_DIR)
+    : isReadonlyDeployEnv()
+      ? TMP_DATA_DIR
+      : LOCAL_DATA_DIR;
+  globalForDb.__veloraDataDir = dir;
+  return dir;
+}
+
+function persistDb(db: VeloraDatabase): void {
+  const candidateDirs = Array.from(new Set([resolveDataDir(), TMP_DATA_DIR]));
+  for (const dir of candidateDirs) {
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      const file = path.join(dir, DB_FILENAME);
+      const tmp = `${file}.${process.pid}.${crypto.randomUUID().slice(0, 6)}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
+      fs.renameSync(tmp, file);
+      globalForDb.__veloraDataDir = dir;
+      return;
+    } catch {
+      // Read-only filesystem (such as /var/task on Vercel) — fall back to tmpdir/in-memory cache
+    }
   }
 }
 
 export function readDb(): VeloraDatabase {
-  ensureDbFile();
+  const dbFile = path.join(resolveDataDir(), DB_FILENAME);
   try {
-    const raw = fs.readFileSync(DB_FILE, "utf8");
-    const parsed = JSON.parse(raw) as VeloraDatabase;
-    if (!parsed.destinations?.length) {
-      const seed = createSeedDatabase();
-      writeDb(seed);
-      return seed;
+    if (fs.existsSync(dbFile)) {
+      const raw = fs.readFileSync(dbFile, "utf8");
+      const parsed = JSON.parse(raw) as VeloraDatabase;
+      if (parsed.destinations?.length) {
+        globalForDb.__veloraDbCache = parsed;
+        return parsed;
+      }
     }
-    return parsed;
   } catch {
-    const seed = createSeedDatabase();
-    writeDb(seed);
-    return seed;
+    // Fall back to in-memory cache or seeded defaults
   }
+
+  if (globalForDb.__veloraDbCache?.destinations?.length) {
+    return globalForDb.__veloraDbCache;
+  }
+
+  const seed = createSeedDatabase();
+  globalForDb.__veloraDbCache = seed;
+  persistDb(seed);
+  return seed;
 }
 
 export function writeDb(db: VeloraDatabase): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  const tmp = `${DB_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
-  fs.renameSync(tmp, DB_FILE);
+  globalForDb.__veloraDbCache = db;
+  persistDb(db);
 }
 
 export function sanitizeUser(
