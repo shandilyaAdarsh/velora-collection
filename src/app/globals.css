@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-midnight: #07121f;
+  --color-midnight-deep: #040b14;
+  --color-ocean: #102c3a;
+  --color-ocean-soft: #173d50;
+  --color-cyan: #48e5d1;
+  --color-cyan-dim: #1d6b66;
+  --color-coral: #ff765d;
+  --color-coral-hover: #ff8c76;
+  --color-mist: #edf4f1;
+  --color-slate-mist: #849ba8;
+
+  /* Semantic aliases mapped cleanly for dark Living Atlas readability */
+  --color-ivory: #07121f;
+  --color-ivory-light: #0d1d2c;
+  --color-forest: #48e5d1;
+  --color-forest-deep: #040b14;
+  --color-forest-soft: #ff765d;
+  --color-bronze: #48e5d1;
+  --color-gold: #48e5d1;
+  --color-gold-soft: #edf4f1;
+  --color-sandstone: #849ba8;
+  --color-sandstone-muted: #102c3a;
+  --color-charcoal: #edf4f1;
+
+  --font-display: var(--font-space-grotesk), "Space Grotesk", sans-serif;
+  --font-serif: var(--font-space-grotesk), "Space Grotesk", sans-serif;
+  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #07121f;
+    color: #edf4f1;
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #07121f;
+    color: #edf4f1;
+    overflow-x: hidden;
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: #48e5d1;
+    color: #040b14;
+  }
+
+  /* Native form dropdown readability on dark surfaces */
+  select option {
+    background-color: #07121f;
+    color: #edf4f1;
+  }
+
+  input[type="date"] {
+    color-scheme: dark;
+  }
+}
+
+/* Subtle topographic coordinate grid background — zero filter/repaint cost */
+.atlas-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(72, 229, 209, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(72, 229, 209, 0.045) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+
+/* Subtle animated underline link */
+.atlas-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.atlas-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  height: 1px;
+  width: 100%;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.atlas-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+/* Pure GPU transform image hover — zero expensive CSS filter repaints */
+.atlas-photo {
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.group:hover .atlas-photo {
+  transform: scale(1.04);
+}
+
+/* Lightweight radar pulse keyframe on transform/opacity only */
+@keyframes atlasPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.atlas-ping {
+  animation: atlasPulse 2.4s ease-out infinite;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .atlas-ping {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
